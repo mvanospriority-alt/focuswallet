@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101c32">
+
+    <title>FocusWallet | Dashboard</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="app.js" defer></script>
+</head>
+
+<body>
+
+    <!-- LOGIN -->
+    <section id="authScreen" class="auth-screen">
+
+        <div class="auth-card">
+
+            <div class="brand-icon">FW</div>
+
+            <h1>Focus<span>Wallet</span></h1>
+
+            <p class="tagline">
+                Your attention is your currency.<br>
+                Spend it wisely.
+            </p>
+
+            <form id="authForm">
+
+                <label for="email">E-mailadres</label>
+
+                <input
+                    type="email"
+                    id="email"
+                    placeholder="jouw@email.nl"
+                    autocomplete="email"
+                    required
+                >
+
+                <label for="password">Wachtwoord</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    placeholder="Je wachtwoord"
+                    autocomplete="current-password"
+                    required
+                >
+
+                <button type="submit" class="primary-button">
+                    Inloggen
+                </button>
+
+                <button
+                    type="button"
+                    id="registerButton"
+                    class="secondary-button"
+                >
+                    Account aanmaken
+                </button>
+
+            </form>
+
+            <p id="authMessage" role="status"></p>
+
+        </div>
+
+    </section>
+
+
+    <!-- DASHBOARD -->
+    <div id="dashboardScreen" class="dashboard" hidden>
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+
+            <div class="sidebar-brand">
+                <div class="brand-icon">FW</div>
+                <h2>Focus<span>Wallet</span></h2>
+            </div>
+
+            <div class="navigation-label">WERKRUIMTE</div>
+
+            <nav class="navigation">
+
+                <button class="nav-item active" data-page="overview">
+                    <span>▦</span> Overzicht
+                </button>
+
+                <button class="nav-item" data-page="devices">
+                    <span>▣</span> Apparaten
+                </button>
+
+                <button class="nav-item" data-page="apps">
+                    <span>▤</span> Applicaties
+                </button>
+
+                <button class="nav-item" data-page="schedules">
+                    <span>◷</span> Tijdschema's
+                </button>
+
+                <button class="nav-item" data-page="usage">
+                    <span>◴</span> Gebruikslimieten
+                </button>
+
+                <button class="nav-item" data-page="websites" disabled>
+                    <span>◎</span> Websites
+                </button>
+
+                <button class="nav-item" data-page="keywords" disabled>
+                    <span>⌕</span> Zoekwoorden
+                </button>
+
+            </nav>
+
+            <div class="sidebar-footer">
+
+                <p>Take control of your attention.</p>
+
+                <button id="logoutButton" class="nav-item">
+                    Uitloggen
+                </button>
+
+            </div>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+
+            <header class="topbar">
+
+                <div>
+                    <h1 id="pageTitle">Overzicht</h1>
+                    <p>Beheer je digitale aandacht.</p>
+                </div>
+
+                <div class="account-info">
+                    <span id="accountEmail"></span>
+                </div>
+
+            </header>
+
+
+            <!-- DEVICE SELECTOR -->
+            <section class="device-bar">
+
+                <div class="device-selector">
+
+                    <label for="deviceSelect">Geselecteerd apparaat</label>
+
+                    <select id="deviceSelect">
+                        <option value="">Geen apparaat geselecteerd</option>
+                    </select>
+
+                </div>
+
+                <div id="connectionStatus" class="connection-status">
+                    Niet verbonden
+                </div>
+
+                <button id="pairDeviceButton" class="primary-button">
+                    + Telefoon koppelen
+                </button>
+
+            </section>
+
+            <p id="dashboardMessage" role="status"></p>
+
+
+            <!-- OVERVIEW -->
+            <section id="overviewPage" class="page">
+
+                <div class="welcome-card">
+
+                    <div class="eyebrow">YOUR ATTENTION. YOUR CHOICE.</div>
+
+                    <h2>Neem de controle terug.</h2>
+
+                    <p>
+                        Meer focus, minder afleiding.
+                        Bepaal zelf waar je aandacht naartoe gaat.
+                    </p>
+
+                </div>
+
+                <div class="stats-grid">
+
+                    <article class="stat-card">
+                        <p>Geïnstalleerde apps</p>
+                        <strong id="totalApps">0</strong>
+                    </article>
+
+                    <article class="stat-card">
+                        <p>Geblokkeerde apps</p>
+                        <strong id="blockedApps">0</strong>
+                    </article>
+
+                    <article class="stat-card">
+                        <p>Toegestane apps</p>
+                        <strong id="allowedApps">0</strong>
+                    </article>
+
+                    <article class="stat-card">
+                        <p>Mijn apparaten</p>
+                        <strong id="totalDevices">0</strong>
+                    </article>
+
+                </div>
+
+            </section>
+
+
+            <!-- DEVICES -->
+            <section id="devicesPage" class="page" hidden>
+
+                <div class="content-card">
+
+                    <h2>Mijn apparaten</h2>
+
+                    <p>Beheer de telefoons die aan je account gekoppeld zijn.</p>
+
+                    <div id="deviceList"></div>
+
+                </div>
+
+            </section>
+            <!-- USAGE LIMITS PAGE -->
+
+<section id="usagePage" class="page" hidden>
+
+    <div class="content-card">
+
+        <div class="section-header">
+            <div>
+                <h2>Gebruikslimieten</h2>
+                <p>
+                    Bepaal hoeveel tijd er aan een
+                    applicatie besteed mag worden.
+                </p>
+            </div>
+        </div>
+
+        <div class="schedule-form">
+
+            <label for="usageLimitApp">
+                Applicatie
+            </label>
+
+            <select id="usageLimitApp">
+                <option value="">
+                    Selecteer een app
+                </option>
+            </select>
+
+            <label for="usageLimitPeriod">
+                Periode
+            </label>
+
+            <select id="usageLimitPeriod">
+                <option value="hour">Per uur</option>
+                <option value="day" selected>Per dag</option>
+                <option value="week">Per week</option>
+            </select>
+
+            <label for="usageLimitMinutes">
+                Maximale gebruiksduur in minuten
+            </label>
+
+            <input
+                id="usageLimitMinutes"
+                type="number"
+                min="1"
+                max="1440"
+                value="30"
+            >
+
+            <div class="usage-presets">
+
+                <button class="secondary-button"
+                        data-limit-minutes="5">
+                    5 min
+                </button>
+
+                <button class="secondary-button"
+                        data-limit-minutes="15">
+                    15 min
+                </button>
+
+                <button class="secondary-button"
+                        data-limit-minutes="30">
+                    30 min
+                </button>
+
+                <button class="secondary-button"
+                        data-limit-minutes="60">
+                    1 uur
+                </button>
+
+                <button class="secondary-button"
+                        data-limit-minutes="120">
+                    2 uur
+                </button>
+
+            </div>
+
+            <button id="saveUsageLimitButton"
+                    class="primary-button">
+                + Gebruikslimiet toevoegen
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="content-card">
+
+        <div class="section-header">
+            <div>
+                <h2>Ingestelde gebruikslimieten</h2>
+                <p>Beheer de limieten van dit apparaat.</p>
+            </div>
+        </div>
+
+        <div id="usageLimitsList"></div>
+
+    </div>
+
+</section>
+
+            <section id="schedulesPage" class="page" hidden>
+
+                <div class="content-card">
+            
+                    <div class="section-header">
+                        <div>
+                            <h2>Tijdschema's</h2>
+                            <p>Bepaal wanneer applicaties geblokkeerd worden.</p>
+                        </div>
+                    </div>
+            
+                    <div class="schedule-form">
+            
+                        <label>Naam van tijdschema</label>
+            
+                        <input
+                            id="scheduleName"
+                            type="text"
+                            placeholder="Bijvoorbeeld: Studietijd"
+                        >
+            
+                        <label>Applicatie</label>
+            
+                        <select id="scheduleApp">
+                            <option value="">Selecteer een app</option>
+                        </select>
+            
+                        <label>Actieve dagen</label>
+            
+                        <div class="schedule-days">
+            
+                            <label><input type="checkbox" value="1" checked> Ma</label>
+                            <label><input type="checkbox" value="2" checked> Di</label>
+                            <label><input type="checkbox" value="3" checked> Wo</label>
+                            <label><input type="checkbox" value="4" checked> Do</label>
+                            <label><input type="checkbox" value="5" checked> Vr</label>
+                            <label><input type="checkbox" value="6"> Za</label>
+                            <label><input type="checkbox" value="7"> Zo</label>
+            
+                        </div>
+            
+                        <div class="schedule-times">
+            
+                            <div>
+                                <label>Begintijd</label>
+                                <input id="scheduleStart" type="time" value="09:00">
+                            </div>
+            
+                            <div>
+                                <label>Eindtijd</label>
+                                <input id="scheduleEnd" type="time" value="17:00">
+                            </div>
+            
+                        </div>
+            
+                        <div id="scheduleEditNotice" class="schedule-edit-notice" hidden>
+                            ✏️ Je bewerkt een bestaand tijdschema.
+                        </div>
+                        
+                        <div class="schedule-form-actions">
+                        
+                            <button id="saveScheduleButton" class="primary-button">
+                                + Tijdschema toevoegen
+                            </button>
+                        
+                            <button id="cancelScheduleEditButton"
+                                    class="secondary-button" hidden>
+                                Annuleren
+                            </button>
+                        
+                            <button id="deleteEditingScheduleButton"
+                                    class="danger-button" hidden>
+                                Verwijderen
+                            </button>
+                        
+                        </div>
+            
+                    </div>
+            
+                </div>
+            
+                <div class="content-card">
+            
+                    <h2>Mijn tijdschema's</h2>
+            
+                    <!-- VISUAL WEEK PLANNER -->
+
+<div class="week-planner-panel">
+
+    <div class="week-planner-header">
+
+        <div>
+            <h3>Weekoverzicht</h3>
+            <p>Bekijk wanneer apps automatisch worden geblokkeerd.</p>
+        </div>
+
+        <select id="weekPlannerAppFilter">
+            <option value="all">Alle applicaties</option>
+        </select>
+
+    </div>
+
+    <div class="week-planner-legend">
+
+        <span>
+            <i class="legend-dot active"></i>
+            Blokkade ingesteld
+        </span>
+
+        <span>
+            <i class="legend-dot inactive"></i>
+            Uitgeschakeld schema
+        </span>
+
+    </div>
+
+    <div class="week-planner-scroll">
+
+        <div id="weekPlanner" class="week-planner"></div>
+
+    </div>
+
+</div>
+
+<!-- EXISTING SCHEDULE LIST -->
+
+<div id="scheduleList"></div>
+            
+                </div>
+            
+            </section>
+            <!-- APPLICATIONS -->
+            <section id="appsPage" class="page" hidden>
+
+                <div class="content-card">
+
+                    <div class="section-header">
+
+                        <div>
+                            <h2>Applicaties</h2>
+                            <p>Beheer de toegang tot geïnstalleerde apps.</p>
+                        </div>
+
+                        <button id="refreshAppsButton" class="secondary-button">
+                            Vernieuwen
+                        </button>
+
+                    </div>
+                    <!-- BULK APP CONTROLS -->
+<!-- QUICK BLOCK APPS -->
+
+<div class="quick-apps-panel">
+
+    <h3>Snel blokkeren</h3>
+
+    <p>Direct toegang tot veelgebruikte apps.</p>
+
+    <div id="quickAppsList" class="quick-apps-grid">
+
+    </div>
+
+</div>
+                    <div class="bulk-controls">
+
+    <h3>Applicatiebeheer</h3>
+
+    <p>Beheer meerdere apps op het geselecteerde apparaat.</p>
+
+    <div class="bulk-actions">
+
+        <button id="blockAllButton" class="danger-button">
+            🔒 Alles blokkeren
+        </button>
+
+        <button id="unblockAllButton" class="success-button">
+            🔓 Alles vrijgeven
+        </button>
+
+        <button id="selectAllButton" class="secondary-button">
+            Alles selecteren
+        </button>
+
+        <button id="clearSelectionButton" class="secondary-button">
+            Selectie wissen
+        </button>
+
+    </div>
+
+    <div class="selection-panel">
+
+        <strong id="selectedAppsCount">
+            0 apps geselecteerd
+        </strong>
+
+        <div class="bulk-actions">
+
+            <button id="blockSelectedButton" class="danger-button">
+                Blokkeer selectie
+            </button>
+
+            <button id="unblockSelectedButton" class="success-button">
+                Selectie vrijgeven
+            </button>
+
+        </div>
+
+        <div class="temporary-controls">
+
+            <label for="unlockDuration">
+                Tijdelijke vrijgave
+            </label>
+
+            <select id="unlockDuration">
+                <option value="5">5 minuten</option>
+                <option value="10">10 minuten</option>
+                <option value="15" selected>15 minuten</option>
+                <option value="30">30 minuten</option>
+                <option value="60">1 uur</option>
+                <option value="120">2 uur</option>
+                <option value="custom">Zelf instellen</option>
+            </select>
+
+            <input
+                type="number"
+                id="customUnlockMinutes"
+                min="1"
+                max="1440"
+                placeholder="Aantal minuten"
+                hidden
+            >
+
+            <button id="temporaryUnlockButton" class="warning-button">
+                ⏳ Selectie tijdelijk vrijgeven
+            </button>
+
+        </div>
+
+    </div>
+
+    <p class="protection-notice">
+        Essentiële systeemapps worden uitgesloten van algemene blokkades.
+    </p>
+
+</div>
+
+                    <div class="app-filters">
+
+                        <input
+                            type="search"
+                            id="appSearch"
+                            placeholder="Zoek een applicatie..."
+                        >
+
+                        <select id="appFilter">
+                            <option value="all">Alle apps</option>
+                            <option value="blocked">Geblokkeerd</option>
+                            <option value="allowed">Toegestaan</option>
+                        </select>
+
+                    </div>
+
+                    <div id="appList" class="app-list"></div>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+
+    <!-- PAIRING MODAL -->
+    <dialog id="pairingModal" class="modal">
+
+        <div class="modal-content">
+
+            <h2>Nieuwe telefoon koppelen</h2>
+
+            <p>
+                Geef je telefoon een naam en genereer een unieke koppelcode.
+            </p>
+
+            <label for="newDeviceName">Naam van het apparaat</label>
+
+            <input
+                type="text"
+                id="newDeviceName"
+                placeholder="Bijvoorbeeld Samsung Galaxy"
+                maxlength="100"
+            >
+
+            <button id="generateCodeButton" class="primary-button">
+                Koppelcode genereren
+            </button>
+
+            <div id="pairingResult" hidden>
+
+                <p>Voer deze code in de FocusWallet-app in:</p>
+
+                <div id="pairingCode" class="pairing-code"></div>
+
+                <p>De code is tien minuten geldig.</p>
+
+            </div>
+
+            <p id="pairingMessage" role="status"></p>
+
+            <button id="closePairingModal" class="secondary-button">
+                Sluiten
+            </button>
+
+        </div>
+
+    </dialog>
+
+</body>
+</html>
