@@ -134,7 +134,10 @@ $("registerButton").addEventListener("click", async () => {
     try {
         const { data, error } = await db.auth.signUp({
             email,
-            password
+            password,
+            options: {
+                emailRedirectTo: "https://mvanospriority-alt.github.io/focuswallet/"
+            }
         });
 
         if (error) throw error;
