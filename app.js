@@ -1,4 +1,4 @@
-/* ========================================
+﻿/* ========================================
    FOCUSWALLET — CONFIGURATION
 ======================================== */
 
@@ -4318,3 +4318,96 @@ $("blockAllButton").textContent =
 
 $("selectAllButton").textContent =
     "Sociale apps selecteren";
+
+/* ========================================
+   ACCOUNT DELETION
+======================================== */
+
+$("deleteAccountButton").addEventListener("click", () => {
+
+    $("deleteAccountPassword").value = "";
+    showMessage("deleteAccountMessage", "");
+    $("deleteAccountModal").showModal();
+    $("deleteAccountPassword").focus();
+
+});
+
+$("cancelDeleteAccount").addEventListener("click", () => {
+
+    $("deleteAccountModal").close();
+
+});
+
+$("deleteAccountModal").addEventListener("close", () => {
+
+    $("deleteAccountPassword").value = "";
+    showMessage("deleteAccountMessage", "");
+
+});
+
+$("deleteAccountModal").addEventListener("cancel", event => {
+
+    if ($("confirmDeleteAccount").disabled) {
+        event.preventDefault();
+    }
+
+});
+
+$("deleteAccountForm").addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    const password = $("deleteAccountPassword").value;
+    if (!password) return;
+
+    const button = $("confirmDeleteAccount");
+    const cancel = $("cancelDeleteAccount");
+
+    if (button.disabled) return;
+
+    button.disabled = true;
+    cancel.disabled = true;
+
+    $("deleteAccountPassword").value = "";
+
+    showMessage(
+        "deleteAccountMessage",
+        "Bezig met verwijderen..."
+    );
+
+    try {
+
+        await callFunction("delete-account", {
+            confirmation: "DELETE",
+            password: password
+        });
+
+        $("deleteAccountModal").close();
+
+        await db.auth.signOut({ scope: "local" });
+
+        showLogin();
+
+        showMessage(
+            "authMessage",
+            "Je account is definitief verwijderd."
+        );
+
+    } catch (error) {
+
+        showMessage(
+            "deleteAccountMessage",
+            error.message === "PASSWORD_VERIFICATION_FAILED"
+                ? "Het wachtwoord is onjuist."
+                : "Verwijderen mislukt: " + error.message,
+            true
+        );
+
+    } finally {
+
+        button.disabled = false;
+        cancel.disabled = false;
+
+    }
+
+});

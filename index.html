@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="nl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#101c32">
 
-    <title>FocusWallet | Dashboard</title>
+    <title>Focus Buddy | Dashboard</title>
 
     <link rel="stylesheet" href="style.css">
 
@@ -120,6 +120,10 @@
             <div class="sidebar-footer">
 
                 <p>Take control of your attention.</p>
+
+                <button id="deleteAccountButton" class="nav-item" style="color: #ef4444;">
+                    Account verwijderen
+                </button>
 
                 <button id="logoutButton" class="nav-item">
                     Uitloggen
@@ -631,7 +635,7 @@
 
             <div id="pairingResult" hidden>
 
-                <p>Voer deze code in de FocusWallet-app in:</p>
+                <p>Voer deze code in de Focus Buddy-app in:</p>
 
                 <div id="pairingCode" class="pairing-code"></div>
 
@@ -649,5 +653,60 @@
 
     </dialog>
 
+<dialog id="deleteAccountModal" style="width:90%;max-width:440px;border:1px solid #dce3ed;border-radius:16px;padding:28px;box-shadow:0 20px 60px #0003;">
+
+    <h2 style="color:#dc2626;margin-top:0;">
+        Account verwijderen
+    </h2>
+
+    <p>
+        Je account en alle gekoppelde gegevens worden
+        definitief verwijderd.
+    </p>
+
+    <p>
+        Deze actie kan niet ongedaan worden gemaakt.
+    </p>
+
+    <form id="deleteAccountForm">
+
+        <label for="deleteAccountPassword">
+            Bevestig je wachtwoord
+        </label>
+
+        <input
+            type="password"
+            id="deleteAccountPassword"
+            autocomplete="current-password"
+            required
+            style="width:100%;box-sizing:border-box;margin:10px 0 16px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;"
+        >
+
+        <p id="deleteAccountMessage" role="status"></p>
+
+        <div style="display:flex;gap:12px;justify-content:flex-end;">
+
+            <button
+                type="button"
+                id="cancelDeleteAccount"
+                class="secondary-button">
+                Annuleren
+            </button>
+
+            <button
+                type="submit"
+                id="confirmDeleteAccount"
+                style="background:#dc2626;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer;">
+                Definitief verwijderen
+            </button>
+
+        </div>
+
+    </form>
+
+</dialog>
+
 </body>
 </html>
+
+
