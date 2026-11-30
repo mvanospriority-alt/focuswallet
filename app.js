@@ -1,4 +1,4 @@
-﻿/* ========================================
+/* ========================================
    FOCUSWALLET — CONFIGURATION
 ======================================== */
 
@@ -321,7 +321,7 @@ async function loadDevices() {
 
     const { data, error } = await db
         .from("devices")
-        .select("id, device_name, is_active, last_seen, created_at, unpaired_at, unpair_method")
+        .select("id, device_name, is_active, last_seen, created_at, unpaired_at, unpair_method, supports_schedule_exceptions")
         .eq("owner_id", userId)
         .order("created_at", { ascending: true });
 
@@ -1855,6 +1855,21 @@ $("saveScheduleButton").addEventListener(
 
         const packageName = $("scheduleApp").value;
 
+        const isGeneral = packageName === generalScheduleValue;
+
+        if (isGeneral && !supportsGeneralSchedules()) {
+            showMessage(
+                "dashboardMessage",
+                "Update Focus Buddy op deze telefoon.",
+                true
+            );
+            return;
+        }
+
+        const excludedPackages = isGeneral
+            ? Array.from(selectedScheduleExceptions)
+            : [];
+
         const startTime = $("scheduleStart").value;
         const endTime = $("scheduleEnd").value;
 
@@ -1898,7 +1913,7 @@ $("saveScheduleButton").addEventListener(
             item => item.package_name === packageName
         );
 
-        if (!app || isProtectedApp(app)) {
+        if (!isGeneral && (!app || isProtectedApp(app))) {
 
             showMessage(
                 "dashboardMessage",
@@ -1927,8 +1942,9 @@ $("saveScheduleButton").addEventListener(
                     device_id: deviceId,
 
                     name: name,
-                    schedule_type: "app",
-                    package_name: packageName,
+                    schedule_type: isGeneral ? "all_with_exceptions" : "app",
+                    package_name: isGeneral ? null : packageName,
+                    excluded_packages: excludedPackages,
 
                     days: days,
 
@@ -1947,6 +1963,10 @@ $("saveScheduleButton").addEventListener(
             ) {
 
                 $("scheduleName").value = "";
+                $("scheduleApp").value = "";
+                selectedScheduleExceptions.clear();
+                $("scheduleExceptionSearch").value = "";
+                renderScheduleExceptions();
 
             }
 
@@ -2068,6 +2088,19 @@ function renderSchedules() {
 
         card.appendChild(header);
 
+        if (
+            schedule.schedule_type === "all_with_exceptions" &&
+            !supportsGeneralSchedules()
+        ) {
+            card.appendChild(
+                createElement(
+                    "p",
+                    "message-error",
+                    "Update vereist: deze telefoon ondersteunt dit tijdschema momenteel niet."
+                )
+            );
+        }
+
         const app = apps.find(
             item =>
                 item.package_name === schedule.package_name
@@ -2077,7 +2110,9 @@ function renderSchedules() {
             createElement(
                 "p",
                 "",
-                app?.app_name || schedule.package_name
+                schedule.schedule_type === "all_with_exceptions"
+                    ? `Alle apps - ${(schedule.excluded_packages || []).length} uitzonderingen`
+                    : app?.app_name || schedule.package_name
             )
         );
 
@@ -2158,6 +2193,20 @@ function renderSchedules() {
 async function changeSchedule(schedule, remove) {
 
     if (
+        !remove &&
+        !schedule.enabled &&
+        schedule.schedule_type === "all_with_exceptions" &&
+        !supportsGeneralSchedules()
+    ) {
+        showMessage(
+            "dashboardMessage",
+            "Update Focus Buddy om dit tijdschema in te schakelen.",
+            true
+        );
+        return;
+    }
+
+    if (
         scheduleBusy ||
         !currentUser ||
         !selectedDeviceId ||
@@ -2169,10 +2218,13 @@ async function changeSchedule(schedule, remove) {
         !remove &&
         !schedule.enabled &&
         (
-            schedule.schedule_type !== "app" ||
-            isProtectedApp(
-                apps.find(
-                    app => app.package_name === schedule.package_name
+            schedule.schedule_type !== "all_with_exceptions" &&
+            (
+                schedule.schedule_type !== "app" ||
+                isProtectedApp(
+                    apps.find(
+                        app => app.package_name === schedule.package_name
+                    )
                 )
             )
         )
@@ -2613,6 +2665,18 @@ function updateWeekPlannerFilter() {
         new Option("Alle applicaties", "all")
     );
 
+    if (schedules.some(schedule =>
+        schedule.schedule_type === "all_with_exceptions" ||
+        schedule.schedule_type === "all"
+    )) {
+        filter.add(
+            new Option(
+                "Algemene tijdschema's",
+                "__general_schedules__"
+            )
+        );
+    }
+
     const packages = new Set(
         schedules
             .map(schedule => schedule.package_name)
@@ -2731,7 +2795,14 @@ function renderWeekPlanner() {
 
     schedules.forEach(schedule => {
 
-        if (
+        if (filter === "__general_schedules__") {
+
+            if (
+                schedule.schedule_type !== "all_with_exceptions" &&
+                schedule.schedule_type !== "all"
+            ) return;
+
+        } else if (
             filter !== "all" &&
             schedule.package_name !== filter
         ) return;
@@ -2899,8 +2970,10 @@ function createWeekScheduleBlock(
     );
 
     const appName =
-        schedule.schedule_type === "all"
-            ? "Alle apps"
+        schedule.schedule_type === "all_with_exceptions"
+            ? `Alle apps (${(schedule.excluded_packages || []).length} uitzonderingen)`
+            : schedule.schedule_type === "all"
+                ? "Alle apps"
             : app?.app_name || schedule.package_name;
 
     const element = createElement(
@@ -3048,13 +3121,41 @@ function startScheduleEdit(schedule) {
         schedule.device_id !== selectedDeviceId
     ) return;
 
+    if (
+        schedule.schedule_type === "all_with_exceptions" &&
+        !supportsGeneralSchedules()
+    ) {
+        showMessage(
+            "dashboardMessage",
+            "Update Focus Buddy om dit tijdschema te bewerken.",
+            true
+        );
+        return;
+    }
+
     editingSchedule = { ...schedule };
 
     $("scheduleName").value = schedule.name;
 
     updateScheduleAppSelector();
 
-    $("scheduleApp").value = schedule.package_name;
+    selectedScheduleExceptions.clear();
+
+    const isGeneral =
+        schedule.schedule_type === "all_with_exceptions";
+
+    $("scheduleApp").value = isGeneral
+        ? generalScheduleValue
+        : schedule.package_name;
+
+    if (isGeneral) {
+        (schedule.excluded_packages || []).forEach(
+            pkg => selectedScheduleExceptions.add(pkg)
+        );
+    }
+
+    $("scheduleExceptionSearch").value = "";
+    renderScheduleExceptions();
 
     $("scheduleStart").value =
         schedule.start_time.slice(0, 5);
@@ -3120,6 +3221,9 @@ function cancelScheduleEdit() {
     $("scheduleName").value = "";
 
     $("scheduleApp").value = "";
+    selectedScheduleExceptions.clear();
+    $("scheduleExceptionSearch").value = "";
+    renderScheduleExceptions();
 
     $("scheduleStart").value = "09:00";
 
@@ -3188,6 +3292,21 @@ $("saveScheduleButton").addEventListener(
 
         const packageName = $("scheduleApp").value;
 
+        const isGeneral = packageName === generalScheduleValue;
+
+        if (isGeneral && !supportsGeneralSchedules()) {
+            showMessage(
+                "dashboardMessage",
+                "Update Focus Buddy op deze telefoon.",
+                true
+            );
+            return;
+        }
+
+        const excludedPackages = isGeneral
+            ? Array.from(selectedScheduleExceptions)
+            : [];
+
         const startTime = $("scheduleStart").value;
 
         const endTime = $("scheduleEnd").value;
@@ -3204,8 +3323,7 @@ $("saveScheduleButton").addEventListener(
 
         if (
             !name ||
-            !app ||
-            isProtectedApp(app) ||
+            (!isGeneral && (!app || isProtectedApp(app))) ||
             !startTime ||
             !endTime ||
             startTime === endTime ||
@@ -3233,7 +3351,9 @@ $("saveScheduleButton").addEventListener(
                 .update({
 
                     name: name,
-                    package_name: packageName,
+                    schedule_type: isGeneral ? "all_with_exceptions" : "app",
+                    package_name: isGeneral ? null : packageName,
+                    excluded_packages: excludedPackages,
                     days: days,
                     start_time: startTime,
                     end_time: endTime,
@@ -4411,3 +4531,165 @@ $("deleteAccountForm").addEventListener("submit", async event => {
     }
 
 });
+
+
+/* ========================================
+   GENERAL SCHEDULE EXCEPTIONS
+======================================== */
+
+const generalScheduleValue = "__all_with_exceptions__";
+
+function supportsGeneralSchedules() {
+    return Boolean(
+        currentUser &&
+        selectedDeviceId &&
+        devices.some(device =>
+            device.id === selectedDeviceId &&
+            device.is_active === true &&
+            device.supports_schedule_exceptions === true
+        )
+    );
+}
+
+const selectedScheduleExceptions = new Set();
+
+let exceptionDeviceId = null;
+
+function renderScheduleExceptions() {
+
+    const panel = $("scheduleExceptionsPanel");
+    const list = $("scheduleExceptionsList");
+
+    if (exceptionDeviceId !== selectedDeviceId) {
+        selectedScheduleExceptions.clear();
+        exceptionDeviceId = selectedDeviceId;
+    }
+
+    const general =
+        $("scheduleApp").value === generalScheduleValue;
+
+    panel.hidden = !general;
+
+    list.replaceChildren();
+
+    if (!general) return;
+
+    const search = $("scheduleExceptionSearch")
+        .value.trim().toLowerCase();
+
+    apps
+        .filter(app => !isProtectedApp(app))
+        .filter(app =>
+            (app.app_name || app.package_name)
+                .toLowerCase().includes(search) ||
+            app.package_name.toLowerCase().includes(search)
+        )
+        .sort((a, b) =>
+            (a.app_name || a.package_name).localeCompare(
+                b.app_name || b.package_name
+            )
+        )
+        .forEach(app => {
+
+            const row = document.createElement("label");
+
+            row.style.display = "flex";
+            row.style.alignItems = "center";
+            row.style.gap = "10px";
+            row.style.padding = "8px";
+
+            const checkbox = document.createElement("input");
+
+            checkbox.type = "checkbox";
+            checkbox.style.width = "auto";
+
+            checkbox.checked =
+                selectedScheduleExceptions.has(app.package_name);
+
+            checkbox.addEventListener("change", () => {
+
+                if (checkbox.checked) {
+                    selectedScheduleExceptions.add(app.package_name);
+                } else {
+                    selectedScheduleExceptions.delete(app.package_name);
+                }
+
+                updateScheduleExceptionsCount();
+
+            });
+
+            row.append(
+                checkbox,
+                document.createTextNode(
+                    app.app_name || app.package_name
+                )
+            );
+
+            list.appendChild(row);
+
+        });
+
+    updateScheduleExceptionsCount();
+}
+
+function updateScheduleExceptionsCount() {
+
+    $("scheduleExceptionsCount").textContent =
+        `${selectedScheduleExceptions.size} uitzonderingen geselecteerd`;
+
+}
+
+const updateScheduleSelectorBeforeGeneral =
+    updateScheduleAppSelector;
+
+updateScheduleAppSelector = function () {
+
+    const deviceChanged = exceptionDeviceId !== selectedDeviceId;
+
+    if (deviceChanged) {
+        exceptionDeviceId = selectedDeviceId;
+        cancelScheduleEdit();
+    }
+
+    const previousValue = $("scheduleApp").value;
+
+    updateScheduleSelectorBeforeGeneral();
+
+    if (supportsGeneralSchedules()) {
+
+        $("scheduleApp").add(
+            new Option(
+                "Alle apps blokkeren",
+                generalScheduleValue
+            ),
+            1
+        );
+
+        if (previousValue === generalScheduleValue) {
+            $("scheduleApp").value = generalScheduleValue;
+        }
+    }
+
+    renderScheduleExceptions();
+};
+
+$("scheduleApp").addEventListener(
+    "change",
+    renderScheduleExceptions
+);
+
+$("scheduleExceptionSearch").addEventListener(
+    "input",
+    renderScheduleExceptions
+);
+
+$("deviceSelect").addEventListener("change", () => {
+
+    selectedScheduleExceptions.clear();
+    $("scheduleExceptionSearch").value = "";
+
+    renderScheduleExceptions();
+
+});
+
+updateScheduleAppSelector();
