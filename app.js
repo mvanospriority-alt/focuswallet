@@ -1,4 +1,4 @@
-/* ========================================
+﻿/* ========================================
    FOCUSWALLET — CONFIGURATION
 ======================================== */
 
@@ -321,7 +321,7 @@ async function loadDevices() {
 
     const { data, error } = await db
         .from("devices")
-        .select("id, device_name, is_active, last_seen, created_at, unpaired_at, unpair_method, supports_schedule_exceptions")
+        .select("id, device_name, is_active, last_seen, created_at, unpaired_at, unpair_method, supports_schedule_exceptions, supports_content_blocking")
         .eq("owner_id", userId)
         .order("created_at", { ascending: true });
 
@@ -587,6 +587,117 @@ function renderDeviceList() {
             });
 
             actions.append(manageButton, pinButton);
+        } else if (device.is_active === false) {
+
+            const deleteButton = createElement(
+                "button",
+                "secondary-button",
+                "Definitief verwijderen"
+            );
+
+            deleteButton.style.color = "#dc2626";
+            deleteButton.style.borderColor = "#dc2626";
+
+            deleteButton.addEventListener("click", async () => {
+
+                if (!currentUser) return;
+
+                const confirmed = window.confirm(
+                    `Wil je "${device.device_name}" definitief verwijderen? Alle bijbehorende instellingen en gegevens worden verwijderd. Dit kan niet ongedaan worden gemaakt.`
+                );
+
+                if (!confirmed) return;
+
+                const userId = currentUser.id;
+                deleteButton.disabled = true;
+
+                try {
+                    const { data, error } = await db
+                        .from("devices")
+                        .delete()
+                        .eq("id", device.id)
+                        .eq("owner_id", userId)
+                        .eq("is_active", false)
+                        .select("id");
+
+                    if (error) throw error;
+
+                    if (data?.length !== 1) {
+                        throw new Error("Apparaat niet verwijderd.");
+                    }
+
+                    if (currentUser?.id === userId) {
+                        await loadDevices();
+                    }
+
+                } catch (error) {
+                    window.alert(error.message);
+                } finally {
+                    deleteButton.disabled = false;
+                }
+            });
+
+            const reconnectButton = createElement(
+                "button",
+                "primary-button",
+                "Opnieuw koppelen"
+            );
+
+            reconnectButton.type = "button";
+
+            reconnectButton.addEventListener("click", async () => {
+                const userId = currentUser?.id;
+
+                if (!userId || reconnectBusy) return;
+
+                const current = devices.find(item =>
+                    item.id === device.id &&
+                    item.is_active === false
+                );
+
+                if (!current) return;
+
+                if (!window.confirm(
+                    `Wil je "${device.device_name}" opnieuw koppelen met de eerder opgeslagen instellingen?`
+                )) return;
+
+                reconnectBusy = true;
+                reconnectButton.disabled = true;
+
+                try {
+                    const data = await callFunction(
+                        "create-pairing-code-",
+                        {
+                            device_name: device.device_name,
+                            restore_device_id: device.id
+                        }
+                    );
+
+                    if (currentUser?.id !== userId) return;
+
+                    if (data.restore_device_id !== device.id) {
+                        throw new Error("Ongeldige herstelkoppelcode.");
+                    }
+
+                    window.alert(
+                        `Opnieuw koppelen: ${device.device_name}\n\n` +
+                        `Koppelcode: ${data.pairing_code}\n\n` +
+                        "Voer deze code in op de telefoon.\n" +
+                        "De code is 10 minuten geldig."
+                    );
+
+                } catch (error) {
+                    if (currentUser?.id === userId) {
+                        window.alert(error.message);
+                    }
+                } finally {
+                    reconnectBusy = false;
+                    reconnectButton.disabled = false;
+                }
+            });
+
+            actions.appendChild(reconnectButton);
+            actions.appendChild(deleteButton);
         }
 
         card.append(info, actions);
@@ -861,7 +972,7 @@ async function loadApps() {
 
     const { data, error } = await db
         .from("app_rules")
-        .select("id, package_name, app_name, is_blockable, is_blocked, unlocked_until")
+        .select("id, package_name, app_name, is_blockable, is_blocked, unlocked_until, blocked_features")
         .eq("owner_id", userId)
         .eq("device_id", deviceId)
         .order("app_name", { ascending: true });
@@ -2551,6 +2662,12 @@ function renderQuickApps() {
 
             card.appendChild(temporaryButton);
 
+        }
+
+        const shortsControl = createShortsControl(app);
+
+        if (shortsControl) {
+            card.appendChild(shortsControl);
         }
 
         container.appendChild(card);
@@ -4693,3 +4810,219 @@ $("deviceSelect").addEventListener("change", () => {
 });
 
 updateScheduleAppSelector();
+
+
+/* ========================================
+   CONTENT BLOCKING
+======================================== */
+
+function supportsContentBlocking() {
+    return Boolean(
+        currentUser &&
+        selectedDeviceId &&
+        devices.some(device =>
+            device.id === selectedDeviceId &&
+            device.is_active === true &&
+            device.supports_content_blocking === true
+        )
+    );
+}
+
+function isShortsBlocked(app) {
+    return Array.isArray(app.blocked_features) &&
+        app.blocked_features.includes("shorts");
+}
+
+async function updateShortsRule(app, blocked) {
+
+    if (
+        !currentUser ||
+        !selectedDeviceId ||
+        bulkBusy ||
+        pendingRules.size > 0
+    ) return;
+
+    const current = apps.find(item => item.id === app.id);
+
+    if (
+        !current ||
+        current.package_name !== "com.google.android.youtube" ||
+        isProtectedApp(current)
+    ) return;
+
+    if (blocked && !supportsContentBlocking()) {
+        showMessage(
+            "dashboardMessage",
+            "Update Focus Buddy op deze telefoon.",
+            true
+        );
+        return;
+    }
+
+    const userId = currentUser.id;
+    const deviceId = selectedDeviceId;
+
+    pendingRules.add(current.id);
+    renderApps();
+
+    try {
+
+        const { data, error } = await db
+            .from("app_rules")
+            .update({
+                blocked_features: blocked ? ["shorts"] : [],
+                updated_at: new Date().toISOString()
+            })
+            .eq("id", current.id)
+            .eq("owner_id", userId)
+            .eq("device_id", deviceId)
+            .eq("package_name", "com.google.android.youtube")
+            .select("id");
+
+        if (error) throw error;
+
+        if (data?.length !== 1) {
+            throw new Error("Shorts-instelling niet opgeslagen.");
+        }
+
+        if (currentUser?.id !== userId) return;
+
+        try {
+
+            await callFunction("send-focus-push", {
+                device_id: deviceId,
+                action: "sync_rules"
+            });
+
+            if (selectedDeviceId === deviceId) {
+                showMessage(
+                    "dashboardMessage",
+                    blocked
+                        ? "Shorts-blokkade opgeslagen. Push verstuurd."
+                        : "Shorts vrijgegeven. Push verstuurd."
+                );
+            }
+
+        } catch (error) {
+
+            if (selectedDeviceId === deviceId) {
+                showMessage(
+                    "dashboardMessage",
+                    "Instelling opgeslagen, maar push mislukt: " +
+                    error.message,
+                    true
+                );
+            }
+        }
+
+    } catch (error) {
+
+        if (
+            currentUser?.id === userId &&
+            selectedDeviceId === deviceId
+        ) {
+            showMessage(
+                "dashboardMessage",
+                error.message,
+                true
+            );
+        }
+
+    } finally {
+
+        pendingRules.delete(current.id);
+
+        if (currentUser?.id === userId) {
+            await loadApps();
+        }
+    }
+}
+
+
+/* ========================================
+   SHORTS CONTROLS
+======================================== */
+
+function createShortsControl(app) {
+
+    if (
+        app.package_name !== "com.google.android.youtube" ||
+        isProtectedApp(app) ||
+        !supportsContentBlocking()
+    ) return null;
+
+    const blocked = isShortsBlocked(app);
+
+    const label = createElement("label", "shorts-control");
+
+    label.style.display = "flex";
+    label.style.alignItems = "center";
+    label.style.gap = "8px";
+    label.style.marginTop = "8px";
+    label.style.fontSize = "13px";
+    label.style.justifyContent = "center";
+    label.style.whiteSpace = "nowrap";
+    label.style.cursor = "pointer";
+
+    const checkbox = document.createElement("input");
+
+    checkbox.type = "checkbox";
+    checkbox.style.width = "16px";
+    checkbox.style.height = "16px";
+    checkbox.style.flex = "0 0 16px";
+    checkbox.style.margin = "0";
+    label.style.width = "fit-content";
+    label.style.maxWidth = "100%";
+    checkbox.checked = blocked;
+
+    checkbox.disabled =
+        bulkBusy || pendingRules.size > 0;
+
+    checkbox.setAttribute(
+        "aria-label",
+        "YouTube Shorts blokkeren"
+    );
+
+    checkbox.addEventListener("change", () => {
+        updateShortsRule(app, checkbox.checked);
+    });
+
+    label.append(
+        checkbox,
+        createElement("span", "", "Shorts blokkeren")
+    );
+
+    return label;
+}
+
+const renderAppsBeforeShorts = renderApps;
+
+renderApps = function () {
+
+    renderAppsBeforeShorts();
+
+    $("appList")
+        .querySelectorAll(".app-row")
+        .forEach(row => {
+
+            const packageName =
+                row.querySelector(".app-package")?.textContent;
+
+            const app = apps.find(
+                item => item.package_name === packageName
+            );
+
+            if (!app) return;
+
+            const control = createShortsControl(app);
+
+            if (control) {
+                row.querySelector(".app-info")?.appendChild(control);
+            }
+        });
+};
+
+renderApps();
+
+let reconnectBusy = false;
+
